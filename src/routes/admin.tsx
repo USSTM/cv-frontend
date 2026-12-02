@@ -58,6 +58,7 @@ import {
   useUploadCatalogItemImageMutation,
 } from '@/api/catalog-queries'
 import { useActiveGroup } from '@/lib/active-group'
+import { imageSizeError } from '@/lib/image-upload'
 import { itemTypeClass, itemTypeLabels } from '@/lib/item-type'
 import { requireGlobalAdmin } from '@/lib/route-guards'
 
@@ -1188,16 +1189,24 @@ function CatalogItemForm({
   const imagesQuery = useItemImagesQuery(itemId)
   const uploadImage = useUploadCatalogItemImageMutation()
   const deleteImage = useDeleteCatalogItemImageMutation()
+  const [sizeErrors, setSizeErrors] = useState<string[]>([])
 
   function uploadImages(files: FileList | null) {
     if (!itemId || !files?.length) return
 
+    const errors: string[] = []
     Array.from(files).forEach((image) => {
+      const sizeError = imageSizeError(image)
+      if (sizeError) {
+        errors.push(sizeError)
+        return
+      }
       uploadImage.mutate({
         itemId,
         image,
       })
     })
+    setSizeErrors(errors)
   }
 
   return (
@@ -1321,6 +1330,11 @@ function CatalogItemForm({
               ))}
             </div>
           )}
+          {sizeErrors.map((message) => (
+            <p key={message} className="text-sm text-red-700">
+              {message}
+            </p>
+          ))}
           {uploadImage.error && <ErrorText error={uploadImage.error} />}
           {deleteImage.error && <ErrorText error={deleteImage.error} />}
         </div>
@@ -1561,6 +1575,8 @@ function LogoUpload({
   file: File | null
   onChange: (file: File | null) => void
 }) {
+  const [sizeError, setSizeError] = useState<string | null>(null)
+
   return (
     <div>
       <label htmlFor={id} className="text-sm font-semibold">
@@ -1578,13 +1594,26 @@ function LogoUpload({
             type="file"
             accept="image/png,image/jpeg,image/webp"
             className="block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-(--header-bg) file:px-3 file:py-2 file:font-semibold file:text-white"
-            onChange={(event) => onChange(event.target.files?.[0] ?? null)}
+            onChange={(event) => {
+              const picked = event.target.files?.[0] ?? null
+              const error = picked ? imageSizeError(picked) : null
+              setSizeError(error)
+              if (error) {
+                event.target.value = ''
+                onChange(null)
+                return
+              }
+              onChange(picked)
+            }}
           />
           <p className="mt-1 text-xs text-(--sea-ink-soft)">
             {file
               ? `${file.name} selected`
               : 'Upload a square PNG, JPEG, or WebP image.'}
           </p>
+          {sizeError && (
+            <p className="mt-1 text-xs text-red-700">{sizeError}</p>
+          )}
         </div>
       </div>
     </div>
